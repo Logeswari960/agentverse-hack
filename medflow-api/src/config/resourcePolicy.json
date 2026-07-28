@@ -1,0 +1,13 @@
+{
+  "icuAllocation": {
+    "priorityWeights": { "CRITICAL": 1.0, "HIGH": 0.75, "MEDIUM": 0.5, "LOW": 0.25 },
+    "maxOccupancyThreshold": 0.9
+  },
+  "ventilatorAllocation": {
+    "priorityWeights": { "CRITICAL": 1.0, "HIGH": 0.8, "MEDIUM": 0.5, "LOW": 0.2 }
+  },
+  "oxygenAllocation": {
+    "minSpO2": 92,
+    "priorityMultiplier": { "CRITICAL": 1.0, "HIGH": 0.8, "MEDIUM": 0.6, "LOW": 0.3 }
+  }
+}

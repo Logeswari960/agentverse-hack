@@ -1,0 +1,21 @@
+{
+  "severityWeight": {
+    "CRITICAL": 1,
+    "HIGH": 0.8,
+    "MEDIUM": 0.6,
+    "LOW": 0.3
+  },
+  "specializationRankBonus": {
+    "0": 40,
+    "1": 25,
+    "2": 10
+  },
+  "baseResponseTime": {
+    "CRITICAL": 2,
+    "HIGH": 5,
+    "MEDIUM": 10,
+    "LOW": 20
+  },
+  "maxDoctorScore": 200,
+  "maxNurseScore": 80
+}

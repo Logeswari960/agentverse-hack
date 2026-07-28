@@ -1,0 +1,53 @@
+version: '3.9'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: medflow_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: medflow_user
+      POSTGRES_PASSWORD: medflow_pass
+      POSTGRES_DB: medflow_db
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U medflow_user -d medflow_db']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ./medflow-api
+      dockerfile: Dockerfile
+    container_name: medflow_api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgresql://medflow_user:medflow_pass@postgres:5432/medflow_db
+      JWT_SECRET: ${JWT_SECRET:-change_me_in_production}
+      JWT_EXPIRES_IN: 7d
+      CORS_ORIGIN: http://localhost:5173
+    ports:
+      - '4000:4000'
+
+  web:
+    build:
+      context: ./medflow-web
+      dockerfile: Dockerfile
+    container_name: medflow_web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - '5173:80'
+
+volumes:
+  postgres_data:

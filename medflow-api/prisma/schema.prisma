@@ -1,0 +1,486 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Patient ──────────────────────────────────────────────────────────────────
+
+model Patient {
+  id          String   @id @default(cuid())
+  firstName   String
+  lastName    String
+  dateOfBirth DateTime
+  gender      Gender
+  email       String?  @unique
+  phone       String?
+  address     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  allocations             ResourceAllocation[]
+  resourceRecommendations AgentRecommendation[]
+  teamRecommendations     MedicalTeamRecommendation[]
+  triageAssessments       TriageAssessment[]
+  patientRiskAssessments  PatientRiskAssessment[]
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+// ─── Resources ────────────────────────────────────────────────────────────────
+
+model HospitalResource {
+  id        String         @id @default(cuid())
+  name      String
+  type      ResourceType
+  status    ResourceStatus @default(AVAILABLE)
+  location  String?
+  notes     String?
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  allocations ResourceAllocation[]
+
+  @@index([type, status])
+}
+
+enum ResourceType {
+  ICU_BED
+  EMERGENCY_BED
+  GENERAL_BED
+  ISOLATION_BED
+  VENTILATOR
+  OXYGEN_UNIT
+  ECG_MONITOR
+  DEFIBRILLATOR
+  WHEELCHAIR
+  MEDICAL_EQUIPMENT
+}
+
+enum ResourceStatus {
+  AVAILABLE
+  RESERVED
+  ALLOCATED
+  MAINTENANCE
+  OFFLINE
+}
+
+// ─── Allocations ──────────────────────────────────────────────────────────────
+
+model ResourceAllocation {
+  id               String           @id @default(cuid())
+  patientId        String
+  resourceId       String
+  recommendationId String?
+  status           AllocationStatus @default(RESERVED)
+  allocatedAt      DateTime         @default(now())
+  releasedAt       DateTime?
+  notes            String?
+
+  patient        Patient              @relation(fields: [patientId], references: [id])
+  resource       HospitalResource     @relation(fields: [resourceId], references: [id])
+  recommendation AgentRecommendation? @relation(fields: [recommendationId], references: [id])
+
+  @@unique([resourceId, status], name: "unique_active_allocation")
+  @@index([patientId])
+  @@index([resourceId])
+}
+
+enum AllocationStatus {
+  RESERVED
+  ACTIVE
+  RELEASED
+  CANCELLED
+}
+
+// ─── Resource Agent Recommendations ──────────────────────────────────────────
+
+model AgentRecommendation {
+  id              String               @id @default(cuid())
+  patientId       String
+  status          RecommendationStatus @default(PENDING)
+  decision        AllocationDecision?
+  confidenceScore Float
+  reasoning       String
+  rankedResources Json
+  conflicts       Json
+  decidedBy       String?
+  decidedAt       DateTime?
+  overrideNotes   String?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  patient     Patient              @relation(fields: [patientId], references: [id])
+  allocations ResourceAllocation[]
+
+  @@index([patientId])
+  @@index([status])
+}
+
+enum RecommendationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  OVERRIDDEN
+}
+
+enum AllocationDecision {
+  APPROVED
+  REJECTED
+  OVERRIDDEN
+}
+
+// ─── Medical Staff ────────────────────────────────────────────────────────────
+
+model Doctor {
+  id              String            @id @default(cuid())
+  firstName       String
+  lastName        String
+  email           String            @unique
+  phone           String?
+  specialization  Specialization
+  department      Department
+  availability    StaffAvailability @default(AVAILABLE)
+  shiftType       ShiftType
+  shiftStart      DateTime
+  shiftEnd        DateTime
+  currentPatients Int               @default(0)
+  maxPatients     Int               @default(5)
+  experienceYears Int
+  licenseNumber   String            @unique
+  isActive        Boolean           @default(true)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  teamRecommendationsAsDoctor MedicalTeamRecommendation[] @relation("RecommendedDoctor")
+  alternativeDoctorRecs       MedicalTeamRecommendation[] @relation("AlternativeDoctor")
+
+  @@index([specialization, availability])
+  @@index([department, availability])
+}
+
+model Nurse {
+  id              String            @id @default(cuid())
+  firstName       String
+  lastName        String
+  email           String            @unique
+  phone           String?
+  department      Department
+  availability    StaffAvailability @default(AVAILABLE)
+  shiftType       ShiftType
+  shiftStart      DateTime
+  shiftEnd        DateTime
+  currentPatients Int               @default(0)
+  maxPatients     Int               @default(8)
+  experienceYears Int
+  certifications  String[]
+  isActive        Boolean           @default(true)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  teamRecommendationsAsNurse MedicalTeamRecommendation[] @relation("RecommendedNurse")
+  alternativeNurseRecs       MedicalTeamRecommendation[] @relation("AlternativeNurse")
+
+  @@index([department, availability])
+}
+
+enum Specialization {
+  EMERGENCY_MEDICINE
+  CARDIOLOGY
+  NEUROLOGY
+  TRAUMA_SURGERY
+  GENERAL_SURGERY
+  PULMONOLOGY
+  CRITICAL_CARE
+  PEDIATRICS
+  OBSTETRICS
+  TOXICOLOGY
+  ORTHOPEDICS
+  BURN_SURGERY
+  INFECTIOUS_DISEASE
+  INTERNAL_MEDICINE
+  ANESTHESIOLOGY
+}
+
+enum Department {
+  EMERGENCY
+  ICU
+  CARDIOLOGY
+  NEUROLOGY
+  SURGERY
+  PEDIATRICS
+  OBSTETRICS
+  BURNS
+  GENERAL
+  TOXICOLOGY
+}
+
+enum StaffAvailability {
+  AVAILABLE
+  BUSY
+  ON_BREAK
+  OFF_SHIFT
+  UNAVAILABLE
+}
+
+enum ShiftType {
+  MORNING
+  AFTERNOON
+  NIGHT
+  ON_CALL
+}
+
+// ─── Medical Team Recommendations ─────────────────────────────────────────────
+
+model MedicalTeamRecommendation {
+  id                    String                   @id @default(cuid())
+  patientId             String
+  emergencyType         String
+  severity              String
+  doctorId              String?
+  nurseId               String?
+  altDoctorId           String?
+  altNurseId            String?
+  confidenceScore       Float
+  reasoning             String                   @db.Text
+  alternatives          Json
+  estimatedResponseTime Int
+  status                TeamRecommendationStatus @default(PENDING)
+  decidedBy             String?
+  decidedAt             DateTime?
+  createdAt             DateTime                 @default(now())
+  updatedAt             DateTime                 @updatedAt
+
+  patient   Patient @relation(fields: [patientId], references: [id])
+  doctor    Doctor? @relation("RecommendedDoctor", fields: [doctorId],    references: [id])
+  nurse     Nurse?  @relation("RecommendedNurse",  fields: [nurseId],     references: [id])
+  altDoctor Doctor? @relation("AlternativeDoctor", fields: [altDoctorId], references: [id])
+  altNurse  Nurse?  @relation("AlternativeNurse",  fields: [altNurseId],  references: [id])
+
+  @@index([patientId])
+  @@index([status])
+  @@index([emergencyType])
+}
+
+enum TeamRecommendationStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  OVERRIDDEN
+}
+
+// ─── Triage ───────────────────────────────────────────────────────────────────
+
+model TriageAssessment {
+  id                    String          @id @default(cuid())
+  patientId             String
+  // Inputs
+  symptoms              String[]
+  painLevel             Int
+  age                   Int
+  arrivalMode           ArrivalMode
+  existingDiseases      String[]
+  medicalHistory        String[]
+  allergies             String[]
+  // Vital signs (stored flat for query efficiency)
+  heartRate             Int?
+  bloodPressure         String?
+  oxygenSaturation      Int?
+  temperature           Float?
+  respiratoryRate       Int?
+  gcsScore              Int?
+  // Agent outputs
+  emergencyLevel        EmergencyLevel
+  triageCategory        TriageCategory
+  riskScore             Float
+  waitingTime           Int             // minutes
+  recommendedDepartment String
+  confidenceScore       Float
+  reasoning             String          @db.Text
+  alternativeAssessment Json            // AlternativeAssessment[]
+  // Status
+  status                TriageStatus    @default(PENDING)
+  confirmedBy           String?
+  confirmedAt           DateTime?
+  notes                 String?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  patient Patient @relation(fields: [patientId], references: [id])
+
+  @@index([patientId])
+  @@index([triageCategory])
+  @@index([emergencyLevel])
+  @@index([status])
+  @@index([createdAt])
+}
+
+// ─── Patient Risk Assessments (AI Agent outputs) ─────────────────────────────
+
+model PatientRiskAssessment {
+  id                 String    @id @default(cuid())
+  patientId          String
+  inputData          Json
+  predictions        Json
+  featureContribs    Json
+  recommendedAction  String
+  confidenceScore    Float
+  notes              String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  patient Patient @relation(fields: [patientId], references: [id])
+
+  @@index([patientId])
+  @@index([createdAt])
+}
+
+// ─── Emergency Communication — Alerts and Delivery Tracking ────────────────
+
+model CommunicationAlert {
+  id           String             @id @default(cuid())
+  alertType    String
+  priority     Int                @default(3)
+  message      String             @db.Text
+  channels     Json
+  recipients   Json
+  status       AlertStatus        @default(PENDING)
+  createdAt    DateTime           @default(now())
+  sentAt       DateTime?
+  notes        String?
+
+  deliveries   DeliveryRecord[]
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model DeliveryRecord {
+  id           String         @id @default(cuid())
+  alertId      String
+  channel      NotificationChannel
+  recipientId  String
+  status       DeliveryStatus @default(PENDING)
+  messageId    String?
+  deliveredAt  DateTime?
+  readAt       DateTime?
+  responseTime Int?           // seconds
+  error        String?
+  createdAt    DateTime       @default(now())
+
+  alert CommunicationAlert @relation(fields: [alertId], references: [id])
+
+  @@index([alertId])
+  @@index([recipientId])
+}
+
+enum DeliveryStatus {
+  PENDING
+  SENT
+  DELIVERED
+  FAILED
+  READ
+}
+
+enum NotificationChannel {
+  PUSH
+  SMS
+  EMAIL
+  IN_APP
+}
+
+enum AlertStatus {
+  PENDING
+  SENDING
+  SENT
+  FAILED
+}
+
+// ─── Hospital Operations Intelligence ───────────────────────────────────────
+
+model OperationSnapshot {
+  id               String   @id @default(cuid())
+  timestamp        DateTime @default(now())
+  emergencyQueue   Int
+  doctorWorkload   Json     // { doctorId: count }
+  nurseWorkload    Json     // { nurseId: count }
+  bedOccupancy     Float
+  equipmentUsage   Json     // { equipmentId: percent }
+  waitingTimeAvg   Int
+  resourceUtil     Json
+  departmentPerf   Json
+  notes            String?
+  createdAt        DateTime @default(now())
+
+  insights         OpsInsight[]
+
+  @@index([timestamp])
+}
+
+model OpsInsight {
+  id              String   @id @default(cuid())
+  snapshotId      String
+  kpis            Json
+  predictions     Json
+  suggestions     Json
+  confidenceScore Float
+  reasoning       String  @db.Text
+  createdAt       DateTime @default(now())
+
+  snapshot OperationSnapshot @relation(fields: [snapshotId], references: [id])
+  @@index([createdAt])
+}
+
+// ─── Audit Logs ───────────────────────────────────────────────────────────────
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  userId       String?
+  action       String
+  resourceType String
+  resourceId   String?
+  data         Json?
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
+  @@index([resourceType])
+  @@index([createdAt])
+}
+
+enum TriageCategory {
+  IMMEDIATE    // ESI 1 — Life-threatening, act now
+  EMERGENT     // ESI 2 — High risk, act within 10 min
+  URGENT       // ESI 3 — Stable but needs multiple resources
+  LESS_URGENT  // ESI 4 — Stable, one resource needed
+  NON_URGENT   // ESI 5 — Stable, no resources needed
+}
+
+enum EmergencyLevel {
+  RESUSCITATION // Level 1 — Immediate life-saving intervention
+  EMERGENT      // Level 2 — Potentially life-threatening
+  URGENT        // Level 3 — Serious, not immediately life-threatening
+  SEMI_URGENT   // Level 4 — Could wait 1–2 hours
+  NON_URGENT    // Level 5 — Routine, could wait 2+ hours
+}
+
+enum ArrivalMode {
+  AMBULANCE
+  WALK_IN
+  HELICOPTER
+  POLICE
+  TRANSFER
+}
+
+enum TriageStatus {
+  PENDING
+  CONFIRMED
+  REVISED
+  CLOSED
+}
